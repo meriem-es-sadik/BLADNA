@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight, Images, MapPin, Star } from "lucide-react";
-import { getFallbackPhoto, getPrimaryPhoto } from "../../services/hotelPhotosService";
 import { useI18n } from "../../i18n/LanguageContext";
 import {
   getRatingSourceLabelKey,
@@ -11,53 +9,12 @@ import {
 import { buildOsmUrl } from "../../utils/links";
 import PlaceActions from "../PlaceActions";
 
-function photoFromHotel(hotel) {
-  if (!hotel.image) return null;
-  return {
-    url: hotel.image,
-    credit: hotel.imageCredit,
-    license: hotel.imageLicense,
-    sourceUrl: hotel.imageSourceUrl,
-  };
-}
-
 export default function HotelCard({ hotel, cityName, href }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const sourceLabelKey = getSourceLabelKey(hotel);
   const ratingSourceLabelKey = getRatingSourceLabelKey(hotel);
   const ratingSourceShortLabelKey = getRatingSourceShortLabelKey(hotel);
-  const [photo, setPhoto] = useState(() => photoFromHotel(hotel));
-  const [loading, setLoading] = useState(!hotel.image);
-  const failedRef = useRef(false);
-
-  useEffect(() => {
-    failedRef.current = false;
-    if (hotel.image) {
-      setPhoto(photoFromHotel(hotel));
-      setLoading(false);
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    setPhoto(null);
-    setLoading(true);
-    getPrimaryPhoto(hotel, controller.signal)
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setPhoto(result);
-        setLoading(false);
-      })
-      .catch((error) => {
-        if (error.name === "AbortError") return;
-        setLoading(false);
-      });
-    return () => controller.abort();
-  }, [hotel.id, hotel.image, hotel.wikimediaCommons, hotel.wikidata]);
-
-  const fallback = getFallbackPhoto(hotel);
-  const src = photo?.url || fallback?.url || "/img/hotel-placeholder.svg";
-  const isIllustrative = !photo || photo.isIllustrative;
   const location = hotel.address || hotel.area || hotel.city || cityName;
   const imageCount = hotel.images?.length || 0;
   const hasMultiple = imageCount > 1;
@@ -66,13 +23,12 @@ export default function HotelCard({ hotel, cityName, href }) {
     .join(" · ");
   const ratingSourceLabel = ratingSourceLabelKey ? t(ratingSourceLabelKey) : null;
   const ratingSourceShort = ratingSourceShortLabelKey ? t(ratingSourceShortLabelKey) : null;
-  const alt = isIllustrative
-    ? t("gallery.illustrativeAlt", { kind: "hotel" })
-    : t("gallery.photoAlt", {
-        name: hotel.name,
-        index: 1,
-        total: Math.max(1, imageCount),
-      });
+  const src = "/img/hotel.jpg";
+  const alt = t("gallery.photoAlt", {
+    name: hotel.name,
+    index: 1,
+    total: Math.max(1, imageCount),
+  });
 
   const open = () => navigate(href);
 
@@ -97,13 +53,6 @@ export default function HotelCard({ hotel, cityName, href }) {
             alt={alt}
             loading="lazy"
             decoding="async"
-            onError={() => {
-              if (!failedRef.current && photo && !photo.isIllustrative) {
-                failedRef.current = true;
-                setPhoto(null);
-                setLoading(false);
-              }
-            }}
             className="h-full w-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
           />
         </div>
@@ -115,13 +64,6 @@ export default function HotelCard({ hotel, cityName, href }) {
           {t("common.viewDetails")}
           <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
         </span>
-
-        {loading && (
-          <span
-            className="pointer-events-none absolute inset-0 animate-pulse bg-white/30"
-            aria-hidden="true"
-          />
-        )}
 
         {ratingSourceLabel && (
           <span
@@ -144,32 +86,6 @@ export default function HotelCard({ hotel, cityName, href }) {
           </span>
         )}
 
-        {isIllustrative ? (
-          <span
-            title={
-              fallback?.credit
-                ? `${t("common.illustrative")}: ${fallback.credit}${fallback.license ? ` (${fallback.license})` : ""}`
-                : t("common.illustrative")
-            }
-            className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white backdrop-blur-sm"
-          >
-            {loading ? t("hotels.loadingPhoto") : t("gallery.illustrativeHotel")}
-          </span>
-        ) : (
-          photo?.credit && (
-            <a
-              href={photo.sourceUrl || photo.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(event) => event.stopPropagation()}
-              title={`${t("common.photo", { credit: photo.credit })}${photo.license ? ` (${photo.license})` : ""}`}
-              className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              {t("common.photo", { credit: photo.credit })}
-              {photo.license ? ` · ${photo.license}` : ""}
-            </a>
-          )
-        )}
       </div>
 
       <div className="flex flex-1 flex-col p-4 text-start">

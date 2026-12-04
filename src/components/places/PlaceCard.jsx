@@ -17,7 +17,7 @@ function photoFromPlace(place) {
   };
 }
 
-export default function PlaceCard({ place, href }) {
+export default function PlaceCard({ place, href, group }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const sourceLabelKey = getSourceLabelKey(place);
@@ -51,7 +51,16 @@ export default function PlaceCard({ place, href }) {
 
   const open = () => navigate(href);
   const fallback = getFallbackPhoto(place);
-  const src = photo?.url || fallback?.url;
+  const staticCover =
+    place.kind === "restaurant"
+      ? "/img/Restaurant.jpg"
+      : group === "experiences"
+        ? "/img/activities.jpg"
+        : place.kind === "activity"
+          ? "/img/Top attractions .jpg"
+          : null;
+  const isStaticCover = Boolean(staticCover);
+  const src = staticCover || photo?.url || fallback?.url;
   const isIllustrative = !photo || photo.isIllustrative;
   const illustrationText =
     place.kind === "restaurant"
@@ -100,7 +109,7 @@ export default function PlaceCard({ place, href }) {
           <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
         </span>
 
-        {loading && (
+        {loading && !isStaticCover && (
           <span
             className="pointer-events-none absolute inset-0 animate-pulse bg-white/30"
             aria-hidden="true"
@@ -111,32 +120,33 @@ export default function PlaceCard({ place, href }) {
           {t(sourceLabelKey)}
         </span>
 
-        {isIllustrative ? (
-          <span
-            title={
-              fallback?.credit
-                ? `${t("common.illustrative")}: ${fallback.credit}${fallback.license ? ` (${fallback.license})` : ""}`
-                : t("common.illustrative")
-            }
-            className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white backdrop-blur-sm"
-          >
-            {loading ? t("hotels.loadingPhoto") : illustrationText}
-          </span>
-        ) : (
-          photo?.credit && (
-            <a
-              href={photo.sourceUrl || photo.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={(event) => event.stopPropagation()}
-              title={`${t("common.photo", { credit: photo.credit })}${photo.license ? ` (${photo.license})` : ""}`}
-              className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        {!isStaticCover &&
+          (isIllustrative ? (
+            <span
+              title={
+                fallback?.credit
+                  ? `${t("common.illustrative")}: ${fallback.credit}${fallback.license ? ` (${fallback.license})` : ""}`
+                  : t("common.illustrative")
+              }
+              className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-white backdrop-blur-sm"
             >
-              {t("common.photo", { credit: photo.credit })}
-              {photo.license ? ` · ${photo.license}` : ""}
-            </a>
-          )
-        )}
+              {loading ? t("hotels.loadingPhoto") : illustrationText}
+            </span>
+          ) : (
+            photo?.credit && (
+              <a
+                href={photo.sourceUrl || photo.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => event.stopPropagation()}
+                title={`${t("common.photo", { credit: photo.credit })}${photo.license ? ` (${photo.license})` : ""}`}
+                className="absolute bottom-2 end-2 max-w-[calc(100%-1rem)] truncate rounded-full border border-white/40 bg-[#1b140c]/60 px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm hover:text-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+              >
+                {t("common.photo", { credit: photo.credit })}
+                {photo.license ? ` · ${photo.license}` : ""}
+              </a>
+            )
+          ))}
       </div>
 
       <div className="flex flex-1 flex-col p-4 text-start">

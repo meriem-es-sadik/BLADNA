@@ -1,4 +1,5 @@
 import { activitiesFallbackByCity } from "../data/activitiesFallback";
+import { experiencesFallbackByCity } from "../data/experiencesFallback";
 import { restaurantsFallbackByCity } from "../data/restaurantsFallback";
 import { imagesFromTags, normalizeImage } from "./hotelsService";
 import { normalizeDataProvenance } from "../utils/dataProvenance";
@@ -233,12 +234,19 @@ function normalizeWebsite(value) {
 
 
 export function formatPlace(record, kind, city) {
-  const typeLabel = kind === "restaurant" ? cuisineLabel(record.cuisine) : activityLabel(record);
+  const typeLabel =
+    kind === "restaurant"
+      ? cuisineLabel(record.cuisine)
+      : record.typeLabel || activityLabel(record);
   const location = record.area || record.address || city.name;
   const noun = kind === "restaurant" ? "restaurant" : "place to visit";
   const description =
     record.description ||
     `${typeLabel} in ${city.name}${record.area ? `, ${record.area}` : ""}.`;
+  const recordLat = Number(record.lat);
+  const recordLon = Number(record.lon);
+  const lat = Number.isFinite(recordLat) ? recordLat : city.coords?.[0] ?? null;
+  const lon = Number.isFinite(recordLon) ? recordLon : city.coords?.[1] ?? null;
 
   const images = [];
   const seen = new Set();
@@ -266,20 +274,25 @@ export function formatPlace(record, kind, city) {
   );
 
   return {
-    id: `${kind}-${record.osmType}-${record.osmId}`,
+    id:
+      record.id ||
+      (record.osmType != null && record.osmId != null
+        ? `${kind}-${record.osmType}-${record.osmId}`
+        : `${kind}-${city.slug}-${normalizeText(record.name).replace(/\s+/g, "-")}`),
     ...provenance,
     kind,
     city: city.name,
     citySlug: city.slug,
     name: record.name,
     typeLabel,
-    activityGroup: kind === "restaurant" ? null : activityGroup(record),
+    activityGroup:
+      kind === "restaurant" ? null : record.activityGroup || activityGroup(record),
     description,
     address: record.address || null,
     area: record.area || null,
     location,
-    lat: Number(record.lat),
-    lon: Number(record.lon),
+    lat,
+    lon,
     cuisine: record.cuisine || null,
     openingHours: record.openingHours || null,
     website: normalizeWebsite(record.website),
@@ -293,18 +306,29 @@ export function formatPlace(record, kind, city) {
     imageSourceUrl: first?.sourceUrl || null,
     wikimediaCommons: record.wikimediaCommons || null,
     wikidata: record.wikidata || null,
-    mapUrl: buildOsmLocationUrl({ lat: record.lat, lon: record.lon }),
+    mapUrl: buildOsmLocationUrl({ lat, lon }),
     sourceUrl: record.sourceUrl || null,
-    sourceLabel: kind === "restaurant" ? "OpenStreetMap restaurant record" : "OpenStreetMap place record",
+    sourceLabel:
+      record.activityGroup === "experiences"
+        ? "BLADNA curated experience"
+        : kind === "restaurant"
+          ? "OpenStreetMap restaurant record"
+          : "OpenStreetMap place record",
     searchText: normalizeText(
       [record.name, record.area, record.address, record.cuisine, typeLabel, noun].join(" ")
     ),
   };
 }
 
-export function getFallbackPlaces(city, kind) {
-  const source =
-    kind === "restaurant" ? restaurantsFallbackByCity[city.slug] : activitiesFallbackByCity[city.slug];
+export function getFallbackPlaces(city, kind, group) {
+  let source;
+  if (kind === "restaurant") {
+    source = restaurantsFallbackByCity[city.slug];
+  } else if (group === "experiences") {
+    source = experiencesFallbackByCity[city.slug];
+  } else {
+    source = activitiesFallbackByCity[city.slug];
+  }
   return (source || []).map((record) =>
     formatPlace(
       {
@@ -447,8 +471,11 @@ function elementToRecord(element, kind) {
 }
 
 export function getPlaces(city, kind, options = {}) {
-  const { force = false } = options;
-  const key = `${city.slug}:${kind}`;
+  const { force = false, group } = options;
+  if (kind === "activity" && group === "experiences") {
+    return Promise.resolve([]);
+  }
+  const key = `${city.slug}:${kind}:${group || ""}`;
   if (force) {
     cache.delete(key);
   } else {

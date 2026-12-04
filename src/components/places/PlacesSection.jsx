@@ -47,7 +47,7 @@ export default function PlacesSection({
     : isAttractions
       ? t("places.nounAttractions")
       : t("places.nounActivities");
-  const [places, setPlaces] = useState(() => getFallbackPlaces(city, kind));
+  const [places, setPlaces] = useState(() => getFallbackPlaces(city, kind, group));
   const [status, setStatus] = useState(places.length ? "ready" : "loading");
   const [liveStatus, setLiveStatus] = useState("loading");
   const [query, setQuery] = useState("");
@@ -59,7 +59,7 @@ export default function PlacesSection({
 
   useEffect(() => {
     let cancelled = false;
-    const fallback = getFallbackPlaces(city, kind);
+    const fallback = getFallbackPlaces(city, kind, group);
     setPlaces(fallback);
     setStatus(fallback.length ? "ready" : "loading");
     setLiveStatus("loading");
@@ -68,7 +68,7 @@ export default function PlacesSection({
     setSort("recommended");
     setVisible(PAGE_SIZE);
 
-    getPlaces(city, kind, { force: forceRef.current })
+    getPlaces(city, kind, { force: forceRef.current, group })
       .then((live) => {
         forceRef.current = false;
         if (cancelled) return;
@@ -87,7 +87,7 @@ export default function PlacesSection({
     return () => {
       cancelled = true;
     };
-  }, [city, kind, reloadToken]);
+  }, [city, kind, group, reloadToken]);
 
   const groupedPlaces = useMemo(() => {
     if (isRestaurant || group === "all") return places;
@@ -339,6 +339,7 @@ export default function PlacesSection({
               <PlaceCard
                 key={place.id}
                 place={place}
+                group={group}
                 href={buildItemPath(
                   place.citySlug || city.slug,
                   detailCategoryForGroup(group, place),

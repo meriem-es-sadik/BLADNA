@@ -35,18 +35,21 @@ const CATEGORY_CONFIG = {
   },
   activities: {
     kind: "activity",
+    group: "experiences",
     labelKey: "nav.activities",
     nounKey: "places.nounActivity",
     backKey: "places.backActivities",
   },
   attractions: {
     kind: "activity",
+    group: "attractions",
     labelKey: "nav.attractions",
     nounKey: "places.nounAttraction",
     backKey: "places.backAttractions",
   },
   places: {
     kind: "activity",
+    group: "attractions",
     labelKey: "city.attractions",
     nounKey: "places.nounAttraction",
     backKey: "places.backAttractions",
@@ -96,7 +99,7 @@ export default function ItemDetailPage({ category }) {
     const isHotel = category === "hotels";
     const fallback = isHotel
       ? getFallbackHotels(city)
-      : getFallbackPlaces(city, config.kind);
+      : getFallbackPlaces(city, config.kind, config.group);
     const initial = fallback.find((entry) => entry.id === itemId) || null;
 
     setItem(initial);
@@ -126,7 +129,7 @@ export default function ItemDetailPage({ category }) {
       controller = new AbortController();
       getHotels(city, controller.signal).then(resolve).catch(fail);
     } else {
-      getPlaces(city, config.kind).then(resolve).catch(fail);
+      getPlaces(city, config.kind, { group: config.group }).then(resolve).catch(fail);
     }
 
     const timeoutId = initial
@@ -143,7 +146,7 @@ export default function ItemDetailPage({ category }) {
       controller?.abort();
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [city?.slug, category, config.kind, itemId]);
+  }, [city?.slug, category, config.kind, config.group, itemId]);
 
   const backLabel = cityName
     ? t(config.backKey, { city: cityName })
