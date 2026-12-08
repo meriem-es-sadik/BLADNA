@@ -53,6 +53,10 @@ export default function HotelsSection({
   useEffect(() => {
     const controller = new AbortController();
     const fallback = getFallbackHotels(city);
+    const force = forceRefresh.current;
+    forceRefresh.current = false;
+    let settled = false;
+
     setHotels(fallback);
     setStatus(fallback.length ? "ready" : "loading");
     setLiveStatus("loading");
@@ -62,20 +66,37 @@ export default function HotelsSection({
     setSort("rating");
     setVisible(PAGE_SIZE);
 
-    getHotels(city, controller.signal, { force: forceRefresh.current })
+    const timeoutId = setTimeout(() => {
+      if (settled || controller.signal.aborted) return;
+      settled = true;
+      setLiveStatus("offline");
+      setStatus(fallback.length ? "ready" : "error");
+    }, 45000);
+
+    getHotels(city, controller.signal, { force })
       .then((list) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
         const merged = mergeHotels(fallback, list, city);
         setHotels(merged);
         setStatus(merged.length ? "ready" : "empty");
-        setLiveStatus("live");
+        setLiveStatus(list.length ? "live" : "offline");
       })
       .catch((err) => {
-        if (err.name === "AbortError") return;
+        if (settled) return;
+        settled = true;
+        clearTimeout(timeoutId);
+        if (err.name === "AbortError" && controller.signal.aborted) return;
         setLiveStatus("offline");
         setStatus(fallback.length ? "ready" : "error");
       });
 
-    return () => controller.abort();
+    return () => {
+      settled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, [city, reloadToken]);
 
   const filtered = useMemo(() => {

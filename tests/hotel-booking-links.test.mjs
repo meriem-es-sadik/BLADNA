@@ -99,3 +99,44 @@ test("bundled fallback hotels do not contain unverified booking links", () => {
     }
   }
 });
+
+test("all 16 cities have genuine bundled OSM hotel records", () => {
+  const citySlugs = [
+    "tangier",
+    "chefchaouen",
+    "oujda",
+    "fes",
+    "meknes",
+    "ifrane",
+    "rabat",
+    "beni-mellal",
+    "casablanca",
+    "marrakech",
+    "essaouira",
+    "ouarzazate",
+    "agadir",
+    "guelmim",
+    "laayoune",
+    "dakhla",
+  ];
+
+  for (const city of citySlugs) {
+    const hotels = hotelsFallbackByCity[city] || [];
+    assert.ok(hotels.length > 0, `${city} has no bundled hotels`);
+
+    for (const hotel of hotels) {
+      assert.ok(hotel.name, `${city} has an unnamed hotel`);
+      assert.ok(hotel.osmType, `${city}/${hotel.name} has no OSM type`);
+      assert.ok(hotel.osmId, `${city}/${hotel.name} has no OSM id`);
+      assert.ok(Number.isFinite(hotel.lat), `${city}/${hotel.name} has invalid lat`);
+      assert.ok(Number.isFinite(hotel.lon), `${city}/${hotel.name} has invalid lon`);
+      assert.match(
+        String(hotel.sourceUrl),
+        /^https:\/\/www\.openstreetmap\.org\/(node|way|relation)\/\d+$/,
+        `${city}/${hotel.name} has an invalid OSM source`
+      );
+      assert.equal(hotel.rating, undefined, `${city}/${hotel.name} has a fabricated rating`);
+      assert.equal(hotel.pricePerNight, undefined, `${city}/${hotel.name} has a fabricated price`);
+    }
+  }
+});

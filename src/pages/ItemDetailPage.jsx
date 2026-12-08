@@ -139,7 +139,7 @@ export default function ItemDetailPage({ category }) {
           settled = true;
           setItem(null);
           setStatus("not-found");
-        }, 12000);
+        }, 30000);
 
     return () => {
       cancelled = true;

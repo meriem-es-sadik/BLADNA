@@ -23,7 +23,7 @@ export default function HotelCard({ hotel, cityName, href }) {
     .join(" · ");
   const ratingSourceLabel = ratingSourceLabelKey ? t(ratingSourceLabelKey) : null;
   const ratingSourceShort = ratingSourceShortLabelKey ? t(ratingSourceShortLabelKey) : null;
-  const src = "/img/hotel.jpg";
+  const src = hotel.image || hotel.images?.[0]?.url || "/img/hotel.jpg";
   const alt = t("gallery.photoAlt", {
     name: hotel.name,
     index: 1,
@@ -53,6 +53,10 @@ export default function HotelCard({ hotel, cityName, href }) {
             alt={alt}
             loading="lazy"
             decoding="async"
+            onError={(event) => {
+              event.currentTarget.onerror = null;
+              event.currentTarget.src = "/img/hotel.jpg";
+            }}
             className="h-full w-full object-cover transition-transform duration-[900ms] ease-out group-hover:scale-[1.05]"
           />
         </div>

@@ -25,6 +25,9 @@ const TYPE_LABELS = {
   hostel: "Hostel",
   apartment: "Apartment stay",
   motel: "Motel",
+  camp_site: "Camp",
+  chalet: "Chalet",
+  resort: "Resort",
 };
 
 const AMENITY_TAGS = [
@@ -41,6 +44,29 @@ const AMENITY_TAGS = [
 
 const memoryCache = new Map();
 const pending = new Map();
+const requestVersions = new Map();
+
+function awaitWithSignal(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(createAbortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener("abort", onAbort);
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      }
+    );
+  });
+}
 
 export function normalizeText(value) {
   return String(value || "")
@@ -109,14 +135,13 @@ async function fetchEndpoint(url, query, signal, attempt = 1) {
 
 async function runQuery(query, signal) {
   let lastError = null;
-  const triedErrors = [];
   for (const url of ENDPOINTS) {
     if (signal?.aborted) throw createAbortError();
     try {
       return await fetchEndpoint(url, query, signal);
     } catch (err) {
       if (err.name === "AbortError" && signal?.aborted) throw err;
-      triedErrors.push({ url, error: err });
+      lastError = err;
     }
   }
   throw lastError || new Error("Overpass API unavailable after " + ENDPOINTS.length + " attempts");
@@ -505,7 +530,7 @@ function readCache(key) {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.hotels)) return null;
+    if (!parsed || !Array.isArray(parsed.hotels) || parsed.hotels.length === 0) return null;
     if (Date.now() - parsed.ts > CACHE_TTL) return null;
     return parsed.hotels;
   } catch {
@@ -514,6 +539,7 @@ function readCache(key) {
 }
 
 function writeCache(key, hotels) {
+  if (!hotels.length) return;
   try {
     localStorage.setItem(key, JSON.stringify({ ts: Date.now(), hotels }));
   } catch {
@@ -526,7 +552,9 @@ export async function getHotels(city, signal, options = {}) {
   const key = `bladna-hotels:${CACHE_VERSION}:${city.slug}`;
 
   if (!force) {
-    if (memoryCache.has(key)) return memoryCache.get(key);
+    const memoized = memoryCache.get(key);
+    if (Array.isArray(memoized) && memoized.length > 0) return memoized;
+    if (memoized) memoryCache.delete(key);
 
     const cached = readCache(key);
     if (cached) {
@@ -534,7 +562,8 @@ export async function getHotels(city, signal, options = {}) {
       return cached;
     }
 
-    if (pending.has(key)) return pending.get(key);
+    const inFlight = pending.get(key);
+    if (inFlight) return awaitWithSignal(inFlight, signal);
   } else {
     memoryCache.delete(key);
     try {
@@ -544,8 +573,12 @@ export async function getHotels(city, signal, options = {}) {
     }
   }
 
-  const task = (async () => {
-    const json = await runQuery(buildQuery(city), signal);
+  const version = (requestVersions.get(key) || 0) + 1;
+  requestVersions.set(key, version);
+
+  let task;
+  task = (async () => {
+    const json = await runQuery(buildQuery(city));
     const elements = Array.isArray(json.elements) ? json.elements : [];
     if (!elements.length && json.remark) {
       throw new Error("Overpass: " + json.remark);
@@ -560,13 +593,21 @@ export async function getHotels(city, signal, options = {}) {
           return !c || c.includes(cityKey);
         })
     );
-    memoryCache.set(key, hotels);
-    writeCache(key, hotels);
+    if (requestVersions.get(key) === version) {
+      if (hotels.length) {
+        memoryCache.set(key, hotels);
+        writeCache(key, hotels);
+      } else {
+        memoryCache.delete(key);
+      }
+    }
     return hotels;
-  })().finally(() => pending.delete(key));
+  })().finally(() => {
+    if (pending.get(key) === task) pending.delete(key);
+  });
 
   pending.set(key, task);
-  return task;
+  return awaitWithSignal(task, signal);
 }
 
 export function sortHotels(hotels, sort) {
